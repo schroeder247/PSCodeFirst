@@ -11,7 +11,6 @@
     <PSCodeFirstDotnet Condition="'$(PSCodeFirstDotnet)' == '' and '$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</PSCodeFirstDotnet>
     <PSCodeFirstDotnet Condition="'$(PSCodeFirstDotnet)' == ''">dotnet</PSCodeFirstDotnet>
     <PSCodeFirstGenerateModuleClass Condition="'$(PSCodeFirstGenerateModuleClass)' == ''">true</PSCodeFirstGenerateModuleClass>
-    <_PSCodeFirstModuleClassFile>$(IntermediateOutputPath)PSCodeFirst.GeneratedModule.g.cs</_PSCodeFirstModuleClassFile>
   </PropertyGroup>
 
   <!--
@@ -21,6 +20,8 @@
   -->
   <Target Name="PSCodeFirstGenerateModuleClass" BeforeTargets="CoreCompile" Condition="'$(PSCodeFirstGenerateModuleClass)' == 'true' and '$(Language)' == 'C#'">
     <PropertyGroup>
+      <!-- Set here, not at the top: IntermediateOutputPath isn't known yet when this file is imported from a project body. -->
+      <_PSCodeFirstModuleClassFile>$(IntermediateOutputPath)PSCodeFirst.GeneratedModule.g.cs</_PSCodeFirstModuleClassFile>
       <_PSCodeFirstNamespace>$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName)', '[^A-Za-z0-9_]', '_'))</_PSCodeFirstNamespace>
     </PropertyGroup>
     <WriteLinesToFile File="$(_PSCodeFirstModuleClassFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
