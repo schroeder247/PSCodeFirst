@@ -1,3 +1,4 @@
+<!-- Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License. -->
 <Project>
   <!--
     PSCodeFirst.Build: generates <AssemblyName>.psd1 next to the module DLL after every build and

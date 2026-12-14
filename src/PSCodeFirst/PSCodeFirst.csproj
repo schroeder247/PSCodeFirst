@@ -5,7 +5,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <PackageId>PSCodeFirst</PackageId>
-    <Description>Write PowerShell module views, type extensions and manifests in C#: attributes and a fluent builder instead of format.ps1xml, types.ps1xml and hand-written .psd1 files.</Description>
+    <Description>Community project, not affiliated with or endorsed by Microsoft. Write PowerShell module views, type extensions and manifests in C#: attributes and a fluent builder instead of format.ps1xml, types.ps1xml and hand-written .psd1 files.</Description>
     <PackageTags>PowerShell;module;format;ps1xml;psd1;binary-module</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -19,6 +19,8 @@
   <ItemGroup>
     <None Include="build\PSCodeFirst.targets" Pack="true" PackagePath="build\PSCodeFirst.targets" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <Target Name="PackManifestGen" BeforeTargets="GenerateNuspec">

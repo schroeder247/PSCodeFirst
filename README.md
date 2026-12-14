@@ -3,6 +3,10 @@
 Write a PowerShell binary module's views, type extensions and manifest in C#. There is no
 `format.ps1xml`, no `types.ps1xml` and no hand-maintained `.psd1`.
 
+> **Community project.** PSCodeFirst is an independent open-source project. It is not
+> affiliated with, sponsored by or endorsed by Microsoft or the PowerShell team. It is MIT
+> licensed, and it is experimental: version 0.x, so the API may change.
+
 ```csharp
 [assembly: PSModule(Guid = "3f0b8f4e-6a52-4d8b-9a61-0c2f6c1d7e11", Author = "schroeder247")]
 
@@ -44,6 +48,9 @@ db-01        Down         0.0 0d 00h
 | `PSModuleDefinition` | Nothing; it's new | Registers everything on import, removes it on `Remove-Module`, and doesn't duplicate on `-Force` reimport |
 
 ## Use it
+
+PSCodeFirst is not on nuget.org yet. Until it is, build the package with `pwsh ./build.ps1`
+(it goes to `artifacts/packages`) and add that folder as a local package source.
 
 1. Reference the package. Your module already references the engine; keep that compile-only:
    ```xml
@@ -126,3 +133,26 @@ src/PSCodeFirst.ManifestGen  build-time manifest generator (MetadataLoadContext;
 samples/ServerTools          sample module that uses every feature
 tests/                       xUnit, Pester and package-consumer tests
 ```
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), the
+[Code of Conduct](CODE_OF_CONDUCT.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE), the same license as [PowerShell](https://github.com/PowerShell/PowerShell).
+Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Disclaimer
+
+This software is provided "as is", without warranty of any kind; see the [LICENSE](LICENSE). It
+uses public PowerShell APIs in a way that PowerShell does not document, as described in "How it
+works, and its limits" above. Future PowerShell releases may change that behavior. Test it
+against the PowerShell versions you support before relying on it in production.
+
+## Trademarks
+
+PowerShell, Microsoft, Windows and .NET are trademarks of the Microsoft group of companies.
+They are used here only to describe what this project works with. Their use does not imply
+any affiliation with or endorsement by Microsoft. All other trademarks belong to their owners.

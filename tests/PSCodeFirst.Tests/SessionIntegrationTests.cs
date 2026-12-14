@@ -1,4 +1,4 @@
-// Copyright (c) schroeder247. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 using System;
 using System.IO;
@@ -214,7 +214,16 @@ namespace PSCodeFirst.Tests
         {
             public Session(InitialSessionState? iss = null)
             {
-                Runspace = RunspaceFactory.CreateRunspace(iss ?? InitialSessionState.CreateDefault2());
+                // An in-process host has no execution policy configured, which is Restricted on
+                // Windows: .ps1xml files written by these tests would be refused. Code-registered
+                // views involve no file, so they load either way.
+                iss ??= InitialSessionState.CreateDefault2();
+                if (OperatingSystem.IsWindows())
+                {
+                    iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
+                }
+
+                Runspace = RunspaceFactory.CreateRunspace(iss);
                 Runspace.Open();
             }
 
