@@ -45,7 +45,7 @@ namespace PSCodeFirst.Tests
         [InlineData("wide")]
         public void ConditionsOnTableRowsAndWideEntriesAreRejected(string kind)
         {
-            // PowerShell ignores them (FormatViewGenerator_Table/Wide build TypeMatchItem without the object).
+            // PowerShell evaluates them against $null (FormatViewGenerator_Table/Wide build TypeMatchItem without the object).
             var builder = new FormatBuilder();
             if (kind == "table")
             {
@@ -57,7 +57,7 @@ namespace PSCodeFirst.Tests
             }
 
             var e = Assert.Throws<InvalidOperationException>(() => builder.Data.ToFormatXml());
-            Assert.Contains("ignores conditions", e.Message);
+            Assert.Contains("against $null", e.Message);
         }
 
         [Fact]

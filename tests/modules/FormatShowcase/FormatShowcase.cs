@@ -180,7 +180,7 @@ namespace FormatShowcase
                 .HideHeaders()
                 .AsDefault());
 
-            // Wide view with a different entry for archived orders. (PowerShell ignores conditions
+            // Wide view with a different entry for archived orders. (PowerShell evaluates conditions against $null
             // on wide entries, so PSCodeFirst only allows selecting them by type.)
             formats.Wide<Order>("Customers", w => w
                 .Property("Customer")

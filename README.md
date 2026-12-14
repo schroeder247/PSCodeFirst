@@ -122,7 +122,7 @@ builder tells you so when you try.
 - **Signed or data-only environments:** `Get-FormatData My.Type | Export-FormatData -Path My.format.ps1xml -IncludeScriptBlock` gives you a ps1xml to sign and ship instead.
 - **Type data cleanup:** `Remove-Module` runs `Remove-TypeData` for each type name you extended, so only extend types your module owns.
 - **Next to hand-written files:** `FormatsToProcess` and `TypesToProcess` still work. Their views load first, so a view there becomes the type's default over a code view.
-- **Conditions on table rows and wide entries are refused.** PowerShell ignores them, even in a hand-written file (`FormatViewGenerator_Table.cs` and `_Wide.cs` never pass the object to the condition), and would apply the entry to everything. Select those by type name; list and custom views honor conditions.
+- **Conditions on table rows and wide entries are refused.** PowerShell evaluates them against `$null` instead of the object, even in a hand-written file (`FormatViewGenerator_Table.cs` and `_Wide.cs` don't pass the object). The entry then applies to every object or to none, and a property condition crashes the formatter. Select those entries by type name; list and custom views honor conditions, except for deserialized (remoting) objects, which hit the same bug.
 
 ## How it works, and its limits
 

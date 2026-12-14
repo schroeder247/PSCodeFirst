@@ -173,10 +173,10 @@ namespace PSCodeFirst
         /// <summary>
         /// True when the engine's object loader can't represent this view, so it must be loaded
         /// from format.ps1xml instead. As of PowerShell 7.7 the object loader ignores
-        /// HideTableHeaders, rejects tables with more than one row definition, silently drops the
-        /// condition of an entry selected by condition (LoadAppliesToSectionFromObjectModel has a
-        /// TODO there, so the entry would apply to everything), and the object model has no way to
-        /// set a list item's condition.
+        /// HideTableHeaders, rejects tables with more than one row definition, and drops entry
+        /// conditions (LoadAppliesToSectionFromObjectModel has a TODO there: a condition-only entry
+        /// is never used, a type plus condition entry is used for every object of the type). The
+        /// object model also has no way to set a list item's condition.
         /// </summary>
         public bool RequiresXml =>
             (Kind == ViewKind.Table && (HideTableHeaders || AlternateEntries.Count > 0)) ||
@@ -230,10 +230,11 @@ namespace PSCodeFirst
             if (Kind is ViewKind.Table or ViewKind.Wide && AlternateEntries.Any(e => e.SelectedBy.Conditions.Count > 0))
             {
                 // FormatViewGenerator_Table.cs and FormatViewGenerator_Wide.cs build TypeMatchItem
-                // without the object, so PowerShell never evaluates the condition and the entry
-                // matches every object of the type. Only list and custom views honor it.
+                // without the object, so PowerShell evaluates the condition against $null: the entry
+                // is used for every object or for none, and a PropertyName condition throws a
+                // NullReferenceException. Only list and custom views honor it.
                 throw new InvalidOperationException(
-                    $"{typeName}: {Kind.ToString().ToLowerInvariant()} view '{Name}' selects an entry by condition. PowerShell (through 7.7) ignores conditions on table rows and wide entries and would apply the entry to every object; select by type name instead, or use a list or custom view.");
+                    $"{typeName}: {Kind.ToString().ToLowerInvariant()} view '{Name}' selects an entry by condition. PowerShell (through 7.7) evaluates conditions on table rows and wide entries against $null, not the object, so the entry would apply to every object or to none; select by type name instead, or use a list or custom view.");
             }
 
             if (Kind is ViewKind.Wide && AlternateEntries.Any(e => e.Columns.Count != 1))
