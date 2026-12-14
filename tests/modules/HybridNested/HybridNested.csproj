@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A plain binary module nested inside HybridModule (NestedModules). It has no manifest of its own. -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <PSCodeFirstGenerateManifest>false</PSCodeFirstGenerateManifest>
+    <PSCodeFirstGenerateModuleClass>false</PSCodeFirstGenerateModuleClass>
+  </PropertyGroup>
+</Project>

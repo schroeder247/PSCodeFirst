@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>3.1.0-rc.1</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\HybridNested\HybridNested.csproj" />
+    <None Include="Scripts\**\*;*.ps1xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

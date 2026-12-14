@@ -10,7 +10,26 @@
     <PSCodeFirstManifestGenPath Condition="'$(PSCodeFirstManifestGenPath)' == ''">$(MSBuildThisFileDirectory)..\tools\manifestgen\PSCodeFirst.ManifestGen.dll</PSCodeFirstManifestGenPath>
     <PSCodeFirstDotnet Condition="'$(PSCodeFirstDotnet)' == '' and '$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</PSCodeFirstDotnet>
     <PSCodeFirstDotnet Condition="'$(PSCodeFirstDotnet)' == ''">dotnet</PSCodeFirstDotnet>
+    <PSCodeFirstGenerateModuleClass Condition="'$(PSCodeFirstGenerateModuleClass)' == ''">true</PSCodeFirstGenerateModuleClass>
+    <_PSCodeFirstModuleClassFile>$(IntermediateOutputPath)PSCodeFirst.GeneratedModule.g.cs</_PSCodeFirstModuleClassFile>
   </PropertyGroup>
+
+  <!--
+    PowerShell only runs module initializers declared in the module's own assembly, so a module
+    needs one public PSModuleDefinition class. This adds an empty one; it does nothing when the
+    project declares its own.
+  -->
+  <Target Name="PSCodeFirstGenerateModuleClass" BeforeTargets="CoreCompile" Condition="'$(PSCodeFirstGenerateModuleClass)' == 'true' and '$(Language)' == 'C#'">
+    <PropertyGroup>
+      <_PSCodeFirstNamespace>$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName)', '[^A-Za-z0-9_]', '_'))</_PSCodeFirstNamespace>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_PSCodeFirstModuleClassFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="// &lt;auto-generated /&gt; by PSCodeFirst.targets;namespace PSCodeFirst.Generated.$(_PSCodeFirstNamespace);{;[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)];public sealed class GeneratedModuleDefinition : global::PSCodeFirst.PSModuleDefinition;{;protected override bool IsGeneratedDefault =&gt; true%3B;};}" />
+    <ItemGroup>
+      <Compile Include="$(_PSCodeFirstModuleClassFile)" />
+      <FileWrites Include="$(_PSCodeFirstModuleClassFile)" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="PSCodeFirstGenerateManifest" AfterTargets="Build" Condition="'$(PSCodeFirstGenerateManifest)' == 'true'">
     <WriteLinesToFile File="$(IntermediateOutputPath)pscodefirst.references" Lines="@(ReferencePath)" Overwrite="true" WriteOnlyWhenDifferent="true" />

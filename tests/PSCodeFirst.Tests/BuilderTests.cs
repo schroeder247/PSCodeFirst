@@ -56,14 +56,23 @@ namespace PSCodeFirst.Tests
         public void BuilderOptionsReachTheEngineObjects()
         {
             var definition = new FormatBuilder()
-                .Table<DiskInfo>("T", t => t.Column(d => d.Server).GroupBy(d => d.Mount, "Mount point").AutoSize().HideHeaders().Wrap())
+                .Table<DiskInfo>("T", t => t.Column(d => d.Server).GroupBy(d => d.Mount, "Mount point").AutoSize().Wrap())
                 .Data.ToExtendedTypeDefinitions().Single();
 
             var table = Assert.IsType<TableControl>(definition.FormatViewDefinition.Single().Control);
             Assert.True(table.AutoSize);
-            Assert.True(table.HideTableHeaders);
             Assert.True(table.Rows[0].Wrap);
             Assert.Equal("Mount", table.GroupBy.Expression.Value);
+        }
+
+        [Fact]
+        public void HiddenHeadersGoThroughFormatXml()
+        {
+            // The engine's object loader drops HideTableHeaders (typeDataXmlLoader.cs), so the view
+            // is routed to generated format.ps1xml instead of the object path.
+            var data = new FormatBuilder().Table<DiskInfo>("T", t => t.Column(d => d.Server).HideHeaders()).Data;
+            Assert.Empty(data.ToExtendedTypeDefinitions());
+            Assert.Contains("<HideTableHeaders>true</HideTableHeaders>", data.ToFormatXml());
         }
 
         [Fact]

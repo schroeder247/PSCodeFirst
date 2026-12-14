@@ -1,0 +1,15 @@
+<Project>
+  <!-- Shared wiring for the test modules: each one is a real PowerShell module built with PSCodeFirst. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..'))" />
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <PSCodeFirstManifestGenPath>$(MSBuildThisFileDirectory)..\..\src\PSCodeFirst.ManifestGen\bin\$(Configuration)\net8.0\PSCodeFirst.ManifestGen.dll</PSCodeFirstManifestGenPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Management.Automation" Version="$(PSCodeFirstSmaVersion)" PrivateAssets="all" IncludeAssets="compile" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\PSCodeFirst\PSCodeFirst.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\PSCodeFirst.ManifestGen\PSCodeFirst.ManifestGen.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+</Project>

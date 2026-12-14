@@ -45,7 +45,35 @@ db-01        Down         0.0 0d 00h
 | `FormatBuilder` (override `ConfigureFormats`) | `format.ps1xml` for harder cases | Calculated columns, PSTypeName-only objects, views for types you don't own |
 | `[PSDefaultDisplayProperty]`, `[PSAliasProperty]`, `TypeBuilder` | `types.ps1xml` | Registered with `Update-TypeData -TypeData` |
 | `[assembly: PSModule]` plus the build targets | The `.psd1` | Generated after every build from your `[Cmdlet]` and `[Alias]` attributes, so exports can't drift |
-| `PSModuleDefinition` | Nothing; it's new | Registers everything on import, removes it on `Remove-Module`, and doesn't duplicate on `-Force` reimport |
+| `PSModuleDefinition` | Nothing; it's new | Registers everything on import, removes it on `Remove-Module`, and doesn't duplicate on `-Force` reimport. Optional: the build generates an empty one if you don't write it |
+
+### Parity with the text files
+
+Everything the three text formats can say has a C# form, and each one is exercised by a real
+module in `tests/modules` on pwsh 7.4.6 and 7.7.1:
+
+| Text file | Covered | Test module |
+| --- | --- | --- |
+| `.psd1` | All 30 keys the engine reads (`ModuleCmdletBase.ModuleManifestMembers`), PSData (Tags, URIs, ReleaseNotes, Prerelease, RequireLicenseAcceptance, ExternalModuleDependencies, ExperimentalFeatures) and custom PrivateData. A test checks the key list against the engine and compares the output with `New-ModuleManifest` for the same values. | `HybridModule` |
+| `format.ps1xml` | Table, list, wide and custom views; grouping by property or script, with label or custom header; out-of-band; several type names per view; rows and entries per type or condition; list item conditions; hidden headers; widths, alignment, format strings; enumerable expansion; localized labels | `FormatShowcase` |
+| `types.ps1xml` | Note, alias, script (get/set) and code (get/set) properties; script and code methods; property sets; member sets; hidden members; default display property and property set; default key property set; type converter; type adapter; override; every serialization setting | `TypeShowcase` |
+
+```csharp
+formats.Custom<Order>("Invoice", c => c.Layout(i => i
+    .Text("Invoice #").Property("Id").Text(" for ").Property("Customer").NewLine()
+    .Frame(f => f.Property("Lines", enumerateCollection: true,
+        layout: l => l.Entry(line => line.Script("$_.Quantity").Text(" x ").Property("Sku").NewLine())), leftIndent: 4)));
+
+formats.List<Order>("Conditional", l => l
+    .Item("Id").ItemIf("$_.Total -gt 1000", "Total", "Big spender")
+    .GroupBy("Customer", header: h => h.Entry(e => e.Text("== ").Property("Customer").Text(" =="))));
+
+types.For<Item>()
+    .ScriptProperty("SizeMB", "$this.Size / 1MB", setter: "$this.Size = [long]($args[0] * 1MB)")
+    .CodeMethod("Scale", (Func<PSObject, int, int>)Members.Scale)
+    .PropertySet("Basic", "Name", "Size")
+    .Serialization("SpecificProperties", depth: 1, properties: new[] { "Name", "Size" });
+```
 
 ## Use it
 
@@ -58,7 +86,7 @@ PSCodeFirst is not on nuget.org yet. Until it is, build the package with `pwsh .
    <PackageReference Include="System.Management.Automation" Version="7.4.6" PrivateAssets="all" IncludeAssets="compile" />
    <PropertyGroup><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
    ```
-2. Add `[assembly: PSModule(Guid = "...")]` and one `public sealed class MyModule : PSModuleDefinition { }`.
+2. Add `[assembly: PSModule(Guid = "...")]`. Write a `public sealed class MyModule : PSModuleDefinition` only when you need `ConfigureFormats` or `ConfigureTypes`; otherwise the build adds an empty one.
 3. Annotate your output types, then build. `bin/.../MyModule.psd1` is written next to the DLL and copied on `dotnet publish`.
 
 ### Builder examples
@@ -93,6 +121,8 @@ builder tells you so when you try.
 - **Admin overrides still win:** `Update-FormatData -PrependPath custom.format.ps1xml` beats the code views, and keeps winning across a module reimport.
 - **Signed or data-only environments:** `Get-FormatData My.Type | Export-FormatData -Path My.format.ps1xml -IncludeScriptBlock` gives you a ps1xml to sign and ship instead.
 - **Type data cleanup:** `Remove-Module` runs `Remove-TypeData` for each type name you extended, so only extend types your module owns.
+- **Next to hand-written files:** `FormatsToProcess` and `TypesToProcess` still work. Their views load first, so a view there becomes the type's default over a code view.
+- **Conditions on table rows and wide entries are refused.** PowerShell ignores them, even in a hand-written file (`FormatViewGenerator_Table.cs` and `_Wide.cs` never pass the object to the condition), and would apply the entry to everything. Select those by type name; list and custom views honor conditions.
 
 ## How it works, and its limits
 
@@ -105,10 +135,12 @@ the format table. The engine's `Remove-Module` cleanup only matches format *file
 tracks its own entries per runspace and removes them in `IModuleAssemblyCleanup.OnRemove`. See
 `src/PSCodeFirst/SessionRegistrar.cs`.
 
-- **Supported hosts:** PowerShell 7.4 and later (.NET 8). Tested on 7.4.6, in-process through the SDK, and on 7.7.1 as a real `pwsh`. Windows PowerShell 5.1 is not supported.
+- **Supported hosts:** PowerShell 7.4 and later (.NET 8). Tested on 7.4.6 (in-process through the SDK and as a real `pwsh`) and 7.7.1, with CI on Linux, Windows and macOS. Windows PowerShell 5.1 is not supported.
 - **Undocumented API:** the registration route uses public members but is not documented, so a future engine change could break it. The tests would catch that.
 - **`InitialSessionState.DisableFormatUpdates`:** in such sessions, import fails with a clear message.
-- **Untested:** constrained language mode and WDAC, Windows, and macOS.
+- **Some features load through a generated file.** The engine's object loader ignores `HideTableHeaders`, rejects tables with per-type rows, drops entry conditions, and can't set a list item's condition or a named property set. Types that use those go through a `format.ps1xml` or `types.ps1xml` that PSCodeFirst writes to the temp folder on import and deletes on `Remove-Module`. Under an `AllSigned` execution policy those files are refused, with a clear error.
+- **One PSCodeFirst.dll per session:** modules that ship different PSCodeFirst versions share whichever loads first, like any dependency PowerShell loads into the default context.
+- **Untested:** constrained language mode and WDAC.
 - **Speed:** each import or remove rebuilds the session's format table. That takes about 4 ms in a default session.
 
 ## Build and test
@@ -120,8 +152,9 @@ pwsh ./build.ps1 -SkipPester
 
 | Suite | What it covers | Count |
 | --- | --- | --- |
-| `tests/PSCodeFirst.Tests` (xUnit) | Attribute reading, builder, manifest generation, and real import/remove in hosted PowerShell 7.4 | 42 |
-| `tests/pester` | The sample module installed in a temp `PSModulePath`: discovery, autoload, rendering, lifecycle, overrides, export | 15 |
+| `tests/PSCodeFirst.Tests` (xUnit) | Attribute reading, builders, XML generation, manifest generation, and real import/remove in hosted PowerShell 7.4 | 53 |
+| `tests/pester/ServerTools.Tests.ps1` | The sample module installed in a temp `PSModulePath`: discovery, autoload, rendering, lifecycle, overrides, export | 15 |
+| `tests/pester/Modules.Tests.ps1` | The four test modules: every manifest key against the engine's list and `New-ModuleManifest`, every view and type feature rendered, script + binary hybrid, nested modules, dynamic parameters, completers, a provider, cleanup | 34 |
 | `tests/package-consumer` | A module that only references the packed NuGet package builds, gets its `.psd1`, imports and formats | 1 |
 
 ## Layout
@@ -130,7 +163,8 @@ pwsh ./build.ps1 -SkipPester
 src/PSCodeFirst              runtime library: attributes, builders, PSModuleDefinition, SessionRegistrar
 src/PSCodeFirst/build        MSBuild targets that generate the .psd1
 src/PSCodeFirst.ManifestGen  build-time manifest generator (MetadataLoadContext; never runs module code)
-samples/ServerTools          sample module that uses every feature
+samples/ServerTools          sample module
+tests/modules                four test modules: minimal, every format feature, every type feature, script + binary hybrid
 tests/                       xUnit, Pester and package-consumer tests
 ```
 

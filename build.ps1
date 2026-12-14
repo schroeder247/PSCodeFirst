@@ -19,8 +19,12 @@ function Step([string] $Name, [scriptblock] $Action) {
     if ($LASTEXITCODE) { throw "$Name failed (exit code $LASTEXITCODE)." }
 }
 
-Step 'Build and unit/integration tests (in-process PowerShell 7.4)' {
-    dotnet test tests/PSCodeFirst.Tests -c $Configuration
+Step 'Build the library, samples and the four test modules' {
+    dotnet build PSCodeFirst.sln -c $Configuration
+}
+
+Step 'Unit and integration tests (in-process PowerShell 7.4)' {
+    dotnet test tests/PSCodeFirst.Tests -c $Configuration --no-build
 }
 
 Step 'Pack' {
@@ -43,6 +47,7 @@ Step 'Package consumer: import and format in this pwsh' {
 if (-not $SkipPester) {
     Step "End-to-end Pester tests in pwsh $($PSVersionTable.PSVersion)" {
         $env:PSCODEFIRST_MODULE_DIR = Join-Path $PSScriptRoot "samples/ServerTools/bin/$Configuration/net8.0"
+        $env:PSCODEFIRST_CONFIGURATION = $Configuration
         $config = New-PesterConfiguration
         $config.Run.Path = 'tests/pester'
         $config.Output.Verbosity = 'Detailed'
