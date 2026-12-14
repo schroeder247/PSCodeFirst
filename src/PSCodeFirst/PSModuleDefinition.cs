@@ -1,13 +1,15 @@
 // Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 using System;
+using System.Linq;
 using System.Management.Automation;
 using System.Reflection;
 
 namespace PSCodeFirst
 {
     /// <summary>
-    /// Derive one public class from this in your module assembly. PowerShell finds it on
+    /// Derive one public class from this in your module assembly, or let PSCodeFirst.targets
+    /// generate an empty one (set PSCodeFirstGenerateModuleClass to false to turn that off). PowerShell finds it on
     /// <c>Import-Module</c> (it implements <see cref="IModuleAssemblyInitializer"/>), reads the
     /// PSCodeFirst attributes in your assembly, runs <see cref="ConfigureFormats"/> and
     /// <see cref="ConfigureTypes"/>, and registers the result. <c>Remove-Module</c> takes it out again.
@@ -39,9 +41,24 @@ namespace PSCodeFirst
             return data;
         }
 
+        /// <summary>
+        /// True only for the class PSCodeFirst.targets generates when a module declares none. It
+        /// steps aside when the assembly has a hand-written definition, so there is never a double registration.
+        /// </summary>
+        protected virtual bool IsGeneratedDefault => false;
+
+        private bool StepsAside =>
+            IsGeneratedDefault &&
+            GetType().Assembly.GetExportedTypes().Any(t => !t.IsAbstract && t != GetType() && typeof(PSModuleDefinition).IsAssignableFrom(t));
+
         /// <summary>Called by PowerShell when the module is imported.</summary>
         public void OnImport()
         {
+            if (StepsAside)
+            {
+                return;
+            }
+
             var runspace = System.Management.Automation.Runspaces.Runspace.DefaultRunspace
                 ?? throw new InvalidOperationException("PSCodeFirst: no current runspace, so views cannot be registered.");
             SessionRegistrar.Register(runspace, ModuleKey, Build());
@@ -51,7 +68,7 @@ namespace PSCodeFirst
         public void OnRemove(PSModuleInfo psModuleInfo)
         {
             var runspace = System.Management.Automation.Runspaces.Runspace.DefaultRunspace;
-            if (runspace is not null)
+            if (runspace is not null && !StepsAside)
             {
                 SessionRegistrar.Unregister(runspace, ModuleKey);
             }

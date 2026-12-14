@@ -40,7 +40,9 @@ namespace PSCodeFirst
 
             // Build the engine objects first, so a bad declaration fails before the session changes.
             var definitions = data.ToExtendedTypeDefinitions();
-            var types = data.Types.ToList();
+            var xml = data.ToFormatXml();
+            var types = data.Types.Where(HasContent).ToList();
+            var typesXml = data.ToTypesXml();
 
             lock (s_lock)
             {
@@ -50,7 +52,7 @@ namespace PSCodeFirst
                     ?? throw new InvalidOperationException("PSCodeFirst: this runspace has no InitialSessionState, so views cannot be registered.");
                 var registration = new Registration();
 
-                if (definitions.Count > 0)
+                if (definitions.Count > 0 || xml is not null)
                 {
                     if (iss.DisableFormatUpdates)
                     {
@@ -65,11 +67,23 @@ namespace PSCodeFirst
                         registration.FormatEntries.Add(entry);
                     }
 
+                    if (xml is not null)
+                    {
+                        // Some features (hidden table headers, per-type table rows, list item
+                        // conditions, enumerable expansion) only load from format.ps1xml, so those
+                        // types go through a generated file that is deleted on unregister.
+                        registration.XmlFile = WriteFile(moduleKey, xml, "format.ps1xml");
+                        var entry = new SessionStateFormatEntry(registration.XmlFile);
+                        iss.Formats.Add(entry);
+                        registration.FormatEntries.Add(entry);
+                    }
+
                     var errors = Invoke(runspace, "Update-FormatData", null);
                     if (errors.Count > 0)
                     {
                         RemoveEntries(iss, registration.FormatEntries);
                         Invoke(runspace, "Update-FormatData", null);
+                        DeleteFile(registration.XmlFile);
                         throw new InvalidOperationException("PSCodeFirst: PowerShell rejected the module's views: " + string.Join("; ", errors));
                     }
                 }
@@ -91,9 +105,30 @@ namespace PSCodeFirst
                     }
                 }
 
+                if (typesXml is not null)
+                {
+                    registration.TypesXmlFile = WriteFile(moduleKey, typesXml, "types.ps1xml");
+                    registration.TypeEntry = new SessionStateTypeEntry(registration.TypesXmlFile);
+                    iss.Types.Add(registration.TypeEntry);
+                    registration.TypeNames.AddRange(data.PropertySets.Select(p => p.TypeName));
+                    var errors = Invoke(runspace, "Update-TypeData", null);
+                    if (errors.Count > 0)
+                    {
+                        s_registrations[(runspace.InstanceId, moduleKey)] = registration;
+                        Unregister(runspace, moduleKey);
+                        throw new InvalidOperationException("PSCodeFirst: PowerShell rejected the module's property sets: " + string.Join("; ", errors));
+                    }
+                }
+
                 s_registrations[(runspace.InstanceId, moduleKey)] = registration;
             }
         }
+
+        private static bool HasContent(TypeData t) =>
+            t.Members.Count > 0 || t.TypeConverter is not null || t.TypeAdapter is not null || t.SerializationMethod is not null ||
+            t.TargetTypeForDeserialization is not null || t.SerializationDepth != 0 || t.DefaultDisplayProperty is not null ||
+            t.InheritPropertySerializationSet || t.StringSerializationSource is not null || t.DefaultDisplayPropertySet is not null ||
+            t.DefaultKeyPropertySet is not null || t.PropertySerializationSet is not null;
 
         /// <summary>Removes everything <see cref="Register"/> added for the module. Safe to call twice.</summary>
         public static void Unregister(Runspace runspace, string moduleKey)
@@ -115,6 +150,22 @@ namespace PSCodeFirst
                     Invoke(runspace, "Update-FormatData", null);
                 }
 
+                DeleteFile(registration.XmlFile);
+
+                if (registration.TypeEntry is not null && runspace.InitialSessionState is { } typesIss)
+                {
+                    var typeEntries = typesIss.Types;
+                    for (int i = typeEntries.Count - 1; i >= 0; i--)
+                    {
+                        if (ReferenceEquals(typeEntries[i], registration.TypeEntry))
+                        {
+                            typeEntries.RemoveItem(i);
+                        }
+                    }
+                }
+
+                DeleteFile(registration.TypesXmlFile);
+
                 foreach (var typeName in registration.TypeNames.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     // Remove-TypeData removes all type data for the name, so a module should only
@@ -132,6 +183,36 @@ namespace PSCodeFirst
                 return s_registrations.TryGetValue((runspace.InstanceId, moduleKey), out var registration)
                     ? registration.FormatEntries.Count
                     : 0;
+            }
+        }
+
+        private static string WriteFile(string moduleKey, string xml, string extension)
+        {
+            var directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PSCodeFirst", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            System.IO.Directory.CreateDirectory(directory);
+            var safeName = new string(moduleKey.Split(',')[0].Select(c => char.IsLetterOrDigit(c) || c == '.' ? c : '_').ToArray());
+            var path = System.IO.Path.Combine(directory, $"{safeName}.{Guid.NewGuid():N}.{extension}");
+            System.IO.File.WriteAllText(path, xml, new System.Text.UTF8Encoding(false));
+            return path;
+        }
+
+        private static void DeleteFile(string? path)
+        {
+            if (path is null)
+            {
+                return;
+            }
+
+            try
+            {
+                System.IO.File.Delete(path);
+            }
+            catch (System.IO.IOException)
+            {
+                // Best effort: the file lives in the temp folder.
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
 
@@ -204,6 +285,12 @@ namespace PSCodeFirst
             public List<SessionStateFormatEntry> FormatEntries { get; } = new();
 
             public List<string> TypeNames { get; } = new();
+
+            public string? XmlFile { get; set; }
+
+            public string? TypesXmlFile { get; set; }
+
+            public SessionStateTypeEntry? TypeEntry { get; set; }
         }
     }
 }

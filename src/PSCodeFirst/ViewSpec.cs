@@ -13,6 +13,7 @@ namespace PSCodeFirst
         Table = 0,
         List = 1,
         Wide = 2,
+        Custom = 3,
     }
 
     /// <summary>One column of a table view, or one item of a list or wide view.</summary>
@@ -39,9 +40,23 @@ namespace PSCodeFirst
 
         public string? Format { get; init; }
 
+        /// <summary>List items only: show the item only when this PowerShell condition is true.</summary>
+        public string? Condition { get; init; }
+
         /// <summary>Returns a copy with the given display options.</summary>
-        public ColumnSpec With(int width, Alignment alignment, string? format) =>
-            new ColumnSpec(Property, Script, Label) { Width = width, Alignment = alignment, Format = format };
+        public ColumnSpec With(int width, Alignment alignment, string? format, string? condition = null)
+        {
+            if (condition is not null)
+            {
+                Scripts.Validate(condition, "An item condition");
+            }
+
+            return new ColumnSpec(Property, Script, Label) { Width = width, Alignment = alignment, Format = format, Condition = condition ?? Condition };
+        }
+
+        /// <summary>Returns a copy with a different label.</summary>
+        public ColumnSpec WithLabel(string label) =>
+            new ColumnSpec(Property, Script, label) { Width = Width, Alignment = Alignment, Format = Format, Condition = Condition };
 
         public static ColumnSpec ForProperty(string property, string? label = null)
         {
@@ -52,13 +67,7 @@ namespace PSCodeFirst
         public static ColumnSpec ForScript(string label, string script)
         {
             ValidateName(label, nameof(label));
-            if (string.IsNullOrWhiteSpace(script))
-            {
-                throw new ArgumentException("A calculated column needs a script.", nameof(script));
-            }
-
-            // Parse now so a typo fails at registration, not the first time output is formatted.
-            ScriptBlock.Create(script);
+            Scripts.Validate(script, "A calculated column");
             return new ColumnSpec(null, script, label);
         }
 
@@ -71,7 +80,44 @@ namespace PSCodeFirst
         }
     }
 
-    /// <summary>A view before it is turned into the engine's <see cref="FormatViewDefinition"/>.</summary>
+    /// <summary>Which objects an alternative row or entry applies to, like EntrySelectedBy in format.ps1xml.</summary>
+    public sealed class EntrySelection
+    {
+        public List<string> TypeNames { get; } = new();
+
+        /// <summary>PowerShell conditions; the entry applies when any is true.</summary>
+        public List<string> Conditions { get; } = new();
+
+        public bool IsEmpty => TypeNames.Count == 0 && Conditions.Count == 0;
+
+        internal IEnumerable<DisplayEntry>? ConditionEntries =>
+            Conditions.Count == 0 ? null : Conditions.Select(c => new DisplayEntry(c, DisplayEntryValueType.ScriptBlock)).ToList();
+
+        internal IEnumerable<string>? TypeNamesOrNull => TypeNames.Count == 0 ? null : TypeNames;
+    }
+
+    /// <summary>An alternative table row or list/wide entry for some objects.</summary>
+    public sealed class EntrySpec
+    {
+        public EntrySpec(EntrySelection selectedBy)
+        {
+            if (selectedBy is null || selectedBy.IsEmpty)
+            {
+                throw new ArgumentException("An alternative entry needs at least one type name or condition.", nameof(selectedBy));
+            }
+
+            SelectedBy = selectedBy;
+        }
+
+        public EntrySelection SelectedBy { get; }
+
+        public List<ColumnSpec> Columns { get; } = new();
+
+        /// <summary>Tables only.</summary>
+        public bool Wrap { get; set; }
+    }
+
+    /// <summary>A view before it is turned into the engine's format objects or format.ps1xml.</summary>
     public sealed class ViewSpec
     {
         public ViewSpec(ViewKind kind, string name)
@@ -91,9 +137,18 @@ namespace PSCodeFirst
 
         public bool IsDefault { get; set; }
 
+        public bool OutOfBand { get; set; }
+
+        /// <summary>Group by this property...</summary>
         public string? GroupBy { get; set; }
 
+        /// <summary>...or by this PowerShell expression.</summary>
+        public string? GroupByScript { get; set; }
+
         public string? GroupByLabel { get; set; }
+
+        /// <summary>Optional custom layout for the group header.</summary>
+        public CustomSpec? GroupByCustom { get; set; }
 
         public bool AutoSize { get; set; }
 
@@ -104,14 +159,95 @@ namespace PSCodeFirst
         /// <summary>Wide views only: fixed column count, 0 for automatic.</summary>
         public int WideColumns { get; set; }
 
-        public List<ColumnSpec> Columns { get; } = new List<ColumnSpec>();
+        /// <summary>The default row (table), entry (list) or item (wide, first column).</summary>
+        public List<ColumnSpec> Columns { get; } = new();
 
-        /// <summary>Builds the engine view definition.</summary>
+        /// <summary>Alternative rows or entries for particular types or conditions.</summary>
+        public List<EntrySpec> AlternateEntries { get; } = new();
+
+        /// <summary>Custom views only.</summary>
+        public CustomSpec? Custom { get; set; }
+
+        internal bool HasGrouping => GroupBy is not null || GroupByScript is not null;
+
+        /// <summary>
+        /// True when the engine's object loader can't represent this view, so it must be loaded
+        /// from format.ps1xml instead. As of PowerShell 7.7 the object loader ignores
+        /// HideTableHeaders, rejects tables with more than one row definition, silently drops the
+        /// condition of an entry selected by condition (LoadAppliesToSectionFromObjectModel has a
+        /// TODO there, so the entry would apply to everything), and the object model has no way to
+        /// set a list item's condition.
+        /// </summary>
+        public bool RequiresXml =>
+            (Kind == ViewKind.Table && (HideTableHeaders || AlternateEntries.Count > 0)) ||
+            AlternateEntries.Any(e => e.SelectedBy.Conditions.Count > 0) ||
+            (Custom?.HasConditionalEntries ?? false) || (GroupByCustom?.HasConditionalEntries ?? false) ||
+            (Kind == ViewKind.List && (Columns.Any(c => c.Condition is not null) || AlternateEntries.Any(e => e.Columns.Any(c => c.Condition is not null))));
+
+        internal void Validate(string typeName)
+        {
+            if (Kind == ViewKind.Custom)
+            {
+                if (Custom is null || Custom.Entries.Count == 0)
+                {
+                    throw new InvalidOperationException($"{typeName}: custom view '{Name}' has no entries.");
+                }
+            }
+            else if (Columns.Count == 0)
+            {
+                throw new InvalidOperationException($"{typeName}: view '{Name}' ({Kind}) has no columns.");
+            }
+
+            if (GroupBy is not null && GroupByScript is not null)
+            {
+                throw new InvalidOperationException($"{typeName}: view '{Name}' groups by both a property and a script.");
+            }
+
+            if (OutOfBand && HasGrouping)
+            {
+                throw new InvalidOperationException($"{typeName}: view '{Name}' is out-of-band, which PowerShell doesn't allow with grouping.");
+            }
+
+            if (OutOfBand && Kind is ViewKind.Table or ViewKind.Wide)
+            {
+                throw new InvalidOperationException($"{typeName}: view '{Name}' is out-of-band; PowerShell only allows that for list and custom views.");
+            }
+
+            if (Kind == ViewKind.Table)
+            {
+                var mismatch = AlternateEntries.FirstOrDefault(e => e.Columns.Count != Columns.Count);
+                if (mismatch is not null)
+                {
+                    throw new InvalidOperationException($"{typeName}: an alternative row in table '{Name}' has {mismatch.Columns.Count} columns; the headers have {Columns.Count}.");
+                }
+            }
+
+            if (Kind != ViewKind.List && (Columns.Any(c => c.Condition is not null) || AlternateEntries.Any(e => e.Columns.Any(c => c.Condition is not null))))
+            {
+                throw new InvalidOperationException($"{typeName}: view '{Name}' has item conditions, which only list views support.");
+            }
+
+            if (Kind is ViewKind.Table or ViewKind.Wide && AlternateEntries.Any(e => e.SelectedBy.Conditions.Count > 0))
+            {
+                // FormatViewGenerator_Table.cs and FormatViewGenerator_Wide.cs build TypeMatchItem
+                // without the object, so PowerShell never evaluates the condition and the entry
+                // matches every object of the type. Only list and custom views honor it.
+                throw new InvalidOperationException(
+                    $"{typeName}: {Kind.ToString().ToLowerInvariant()} view '{Name}' selects an entry by condition. PowerShell (through 7.7) ignores conditions on table rows and wide entries and would apply the entry to every object; select by type name instead, or use a list or custom view.");
+            }
+
+            if (Kind is ViewKind.Wide && AlternateEntries.Any(e => e.Columns.Count != 1))
+            {
+                throw new InvalidOperationException($"{typeName}: each alternative entry of wide view '{Name}' needs exactly one item.");
+            }
+        }
+
+        /// <summary>Builds the engine view definition. Views where <see cref="RequiresXml"/> is true are rejected.</summary>
         public FormatViewDefinition ToFormatViewDefinition()
         {
-            if (Columns.Count == 0)
+            if (RequiresXml)
             {
-                throw new InvalidOperationException($"View '{Name}' ({Kind}) has no columns.");
+                throw new InvalidOperationException($"View '{Name}' uses features the engine's object loader doesn't support; it has to be loaded from format.ps1xml (see FormatXmlWriter).");
             }
 
             PSControl control = Kind switch
@@ -119,20 +255,29 @@ namespace PSCodeFirst
                 ViewKind.Table => BuildTable(),
                 ViewKind.List => BuildList(),
                 ViewKind.Wide => BuildWide(),
+                ViewKind.Custom => Custom!.ToCustomControl(OutOfBand),
                 _ => throw new InvalidOperationException($"Unknown view kind {Kind}."),
             };
+
+            control.OutOfBand = OutOfBand;
+            if (HasGrouping)
+            {
+                control.GroupBy = new PSControlGroupBy
+                {
+                    Expression = GroupBy is not null
+                        ? new DisplayEntry(GroupBy, DisplayEntryValueType.Property)
+                        : new DisplayEntry(GroupByScript!, DisplayEntryValueType.ScriptBlock),
+                    Label = GroupByLabel ?? GroupBy,
+                    CustomControl = GroupByCustom?.ToCustomControl(false),
+                };
+            }
 
             return new FormatViewDefinition(Name, control);
         }
 
         private TableControl BuildTable()
         {
-            var table = TableControl.Create(outOfBand: false, autoSize: AutoSize, hideTableHeaders: HideTableHeaders);
-            if (GroupBy is not null)
-            {
-                table.GroupByProperty(GroupBy, customControl: null, label: GroupByLabel ?? GroupBy);
-            }
-
+            var table = TableControl.Create(outOfBand: OutOfBand, autoSize: AutoSize, hideTableHeaders: HideTableHeaders);
             foreach (var column in Columns)
             {
                 table.AddHeader(column.Alignment, column.Width, column.Label);
@@ -156,14 +301,20 @@ namespace PSCodeFirst
 
         private ListControl BuildList()
         {
-            var list = ListControl.Create();
-            if (GroupBy is not null)
+            var list = ListControl.Create(outOfBand: OutOfBand);
+            AddListEntry(list, null, Columns);
+            foreach (var entry in AlternateEntries)
             {
-                list.GroupByProperty(GroupBy, customControl: null, label: GroupByLabel ?? GroupBy);
+                AddListEntry(list, entry.SelectedBy, entry.Columns);
             }
 
-            var entry = list.StartEntry();
-            foreach (var column in Columns)
+            return list.EndList();
+        }
+
+        private static void AddListEntry(ListControlBuilder list, EntrySelection? selectedBy, List<ColumnSpec> columns)
+        {
+            var entry = selectedBy is null ? list.StartEntry() : list.StartEntry(selectedBy.TypeNamesOrNull, selectedBy.ConditionEntries);
+            foreach (var column in columns)
             {
                 if (column.Property is not null)
                 {
@@ -175,32 +326,35 @@ namespace PSCodeFirst
                 }
             }
 
-            return entry.EndEntry().EndList();
+            entry.EndEntry();
         }
 
         private WideControl BuildWide()
         {
-            var wide = WideControl.Create(outOfBand: false, autoSize: AutoSize, columns: (uint)Math.Max(0, WideColumns));
-            if (GroupBy is not null)
+            var wide = WideControl.Create(outOfBand: OutOfBand, autoSize: AutoSize, columns: (uint)Math.Max(0, WideColumns));
+            AddWideEntry(wide, Columns[0], null);
+            foreach (var entry in AlternateEntries)
             {
-                wide.GroupByProperty(GroupBy, customControl: null, label: GroupByLabel ?? GroupBy);
-            }
-
-            var column = Columns[0];
-            if (column.Property is not null)
-            {
-                wide.AddPropertyEntry(column.Property, column.Format);
-            }
-            else
-            {
-                wide.AddScriptBlockEntry(column.Script!, column.Format);
+                AddWideEntry(wide, entry.Columns[0], entry.SelectedBy);
             }
 
             return wide.EndWideControl();
         }
+
+        private static void AddWideEntry(WideControlBuilder wide, ColumnSpec column, EntrySelection? selectedBy)
+        {
+            if (column.Property is not null)
+            {
+                wide.AddPropertyEntry(column.Property, column.Format, selectedBy?.TypeNamesOrNull, selectedBy?.ConditionEntries);
+            }
+            else
+            {
+                wide.AddScriptBlockEntry(column.Script!, column.Format, selectedBy?.TypeNamesOrNull, selectedBy?.ConditionEntries);
+            }
+        }
     }
 
-    /// <summary>All views and type extensions for one PowerShell type name.</summary>
+    /// <summary>All views and formatting settings for one PowerShell type name.</summary>
     public sealed class TypeFormatSpec
     {
         public TypeFormatSpec(string typeName)
@@ -215,11 +369,19 @@ namespace PSCodeFirst
 
         public string TypeName { get; }
 
-        public List<ViewSpec> Views { get; } = new List<ViewSpec>();
+        /// <summary>Other type names the views also apply to (ViewSelectedBy with several TypeName entries).</summary>
+        public List<string> AlsoAppliesTo { get; } = new();
+
+        public List<ViewSpec> Views { get; } = new();
+
+        /// <summary>Collection expansion for this type. Always loaded through format.ps1xml.</summary>
+        public PSEnumerableExpansion? EnumerableExpansion { get; set; }
+
+        public IReadOnlyList<string> AllTypeNames => new[] { TypeName }.Concat(AlsoAppliesTo).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         /// <summary>
-        /// Views in registration order: the default view first, then tables, lists and wide views,
-        /// each in the order they were declared.
+        /// Views in registration order: the default view first, then tables, lists, wide and custom
+        /// views, each in the order they were declared.
         /// </summary>
         public IEnumerable<ViewSpec> OrderedViews =>
             Views.Select((view, index) => (view, index))
@@ -228,7 +390,10 @@ namespace PSCodeFirst
                  .ThenBy(x => x.index)
                  .Select(x => x.view);
 
-        public ExtendedTypeDefinition ToExtendedTypeDefinition()
+        /// <summary>True when any part of this type's formatting must be loaded from format.ps1xml.</summary>
+        public bool RequiresXml => EnumerableExpansion is not null || Views.Any(v => v.RequiresXml);
+
+        public void Validate()
         {
             // PowerShell allows a table and a list view with the same name (Format-Table -View and
             // Format-List -View pick by kind), so names only need to be unique within a kind.
@@ -247,7 +412,37 @@ namespace PSCodeFirst
                 throw new InvalidOperationException($"Type '{TypeName}' marks more than one view as IsDefault.");
             }
 
-            return new ExtendedTypeDefinition(TypeName, OrderedViews.Select(v => v.ToFormatViewDefinition()).ToList());
+            foreach (var view in Views)
+            {
+                view.Validate(TypeName);
+            }
+        }
+
+        /// <summary>The engine object for this type. Only valid when <see cref="RequiresXml"/> is false.</summary>
+        public ExtendedTypeDefinition ToExtendedTypeDefinition()
+        {
+            Validate();
+            var definition = new ExtendedTypeDefinition(TypeName, OrderedViews.Select(v => v.ToFormatViewDefinition()).ToList());
+            foreach (var other in AllTypeNames.Skip(1))
+            {
+                definition.TypeNames.Add(other);
+            }
+
+            return definition;
+        }
+    }
+
+    internal static class Scripts
+    {
+        /// <summary>Parses now so a typo fails at registration, not the first time output is formatted.</summary>
+        public static void Validate(string script, string what)
+        {
+            if (string.IsNullOrWhiteSpace(script))
+            {
+                throw new ArgumentException($"{what} needs a script.", nameof(script));
+            }
+
+            ScriptBlock.Create(script);
         }
     }
 }

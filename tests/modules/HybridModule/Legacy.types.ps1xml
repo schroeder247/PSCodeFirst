@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A hand-written types file next to code-first type data: both keep working. -->
+<Types>
+  <Type>
+    <Name>HybridModule.Widget</Name>
+    <Members>
+      <ScriptProperty>
+        <Name>Shout</Name>
+        <GetScriptBlock>$this.Name.ToUpperInvariant()</GetScriptBlock>
+      </ScriptProperty>
+    </Members>
+  </Type>
+</Types>

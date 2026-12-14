@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A hand-written format file next to code-first views: both keep working. -->
+<Configuration>
+  <ViewDefinitions>
+    <View>
+      <Name>Legacy</Name>
+      <ViewSelectedBy>
+        <TypeName>HybridModule.Widget</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem>
+                <Label>Legacy name</Label>
+                <PropertyName>Name</PropertyName>
+              </ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+  </ViewDefinitions>
+</Configuration>

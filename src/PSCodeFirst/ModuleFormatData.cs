@@ -22,7 +22,40 @@ namespace PSCodeFirst
 
         public IReadOnlyCollection<TypeData> Types => _types.Values;
 
-        public bool IsEmpty => _formats.Count == 0 && _types.Count == 0;
+        private readonly List<PropertySetSpec> _propertySets = new();
+
+        /// <summary>Named property sets, which only load from types.ps1xml.</summary>
+        public IReadOnlyList<PropertySetSpec> PropertySets => _propertySets;
+
+        public bool IsEmpty => _formats.Count == 0 && _types.Count == 0 && _propertySets.Count == 0;
+
+        public void AddPropertySet(string typeName, string name, IEnumerable<string> properties)
+        {
+            _propertySets.RemoveAll(p => p.TypeName.Equals(typeName, StringComparison.OrdinalIgnoreCase) && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            _propertySets.Add(new PropertySetSpec(typeName, name, properties.ToList()));
+        }
+
+        /// <summary>The types.ps1xml text for the named property sets, or null when there are none.</summary>
+        public string? ToTypesXml()
+        {
+            if (_propertySets.Count == 0)
+            {
+                return null;
+            }
+
+            var types = new System.Xml.Linq.XElement("Types");
+            foreach (var group in _propertySets.GroupBy(p => p.TypeName, StringComparer.OrdinalIgnoreCase))
+            {
+                types.Add(new System.Xml.Linq.XElement("Type",
+                    new System.Xml.Linq.XElement("Name", group.Key),
+                    new System.Xml.Linq.XElement("Members", group.Select(set =>
+                        new System.Xml.Linq.XElement("PropertySet",
+                            new System.Xml.Linq.XElement("Name", set.Name),
+                            new System.Xml.Linq.XElement("ReferencedProperties", set.Properties.Select(p => new System.Xml.Linq.XElement("Name", p))))))));
+            }
+
+            return new System.Xml.Linq.XDocument(new System.Xml.Linq.XDeclaration("1.0", "utf-8", null), types).ToString();
+        }
 
         public void Add(TypeFormatSpec format)
         {
@@ -34,6 +67,8 @@ namespace PSCodeFirst
             if (_formats.TryGetValue(format.TypeName, out var existing))
             {
                 existing.Views.AddRange(format.Views);
+                existing.AlsoAppliesTo.AddRange(format.AlsoAppliesTo);
+                existing.EnumerableExpansion = format.EnumerableExpansion ?? existing.EnumerableExpansion;
             }
             else
             {
@@ -68,6 +103,55 @@ namespace PSCodeFirst
             {
                 existing.DefaultDisplayProperty = typeData.DefaultDisplayProperty;
             }
+
+            if (typeData.DefaultKeyPropertySet is not null)
+            {
+                existing.DefaultKeyPropertySet = typeData.DefaultKeyPropertySet;
+            }
+
+            if (typeData.PropertySerializationSet is not null)
+            {
+                existing.PropertySerializationSet = typeData.PropertySerializationSet;
+            }
+
+            if (typeData.SerializationMethod is not null)
+            {
+                existing.SerializationMethod = typeData.SerializationMethod;
+            }
+
+            if (typeData.StringSerializationSource is not null)
+            {
+                existing.StringSerializationSource = typeData.StringSerializationSource;
+            }
+
+            if (typeData.TargetTypeForDeserialization is not null)
+            {
+                existing.TargetTypeForDeserialization = typeData.TargetTypeForDeserialization;
+            }
+
+            if (typeData.TypeConverter is not null)
+            {
+                existing.TypeConverter = typeData.TypeConverter;
+            }
+
+            if (typeData.TypeAdapter is not null)
+            {
+                existing.TypeAdapter = typeData.TypeAdapter;
+            }
+
+            // Setting these adds a standard member even when the value is the default, and
+            // PowerShell rejects settings that don't fit the serialization method, so copy only what is set.
+            if (typeData.SerializationDepth != 0)
+            {
+                existing.SerializationDepth = typeData.SerializationDepth;
+            }
+
+            if (typeData.InheritPropertySerializationSet)
+            {
+                existing.InheritPropertySerializationSet = true;
+            }
+
+            existing.IsOverride |= typeData.IsOverride;
         }
 
         /// <summary>Gets or creates the format spec for a type name.</summary>
@@ -99,9 +183,36 @@ namespace PSCodeFirst
         /// <c>Get-FormatData</c> returns, so they can be piped to <c>Export-FormatData</c> to produce a
         /// signed format.ps1xml for environments that need one.
         /// </summary>
+        /// <remarks>Types whose formatting needs format.ps1xml (<see cref="TypeFormatSpec.RequiresXml"/>) are left out; see <see cref="ToFormatXml"/>.</remarks>
         public IReadOnlyList<ExtendedTypeDefinition> ToExtendedTypeDefinitions() =>
-            _formats.Values.OrderBy(f => f.TypeName, StringComparer.Ordinal)
+            _formats.Values.Where(f => !f.RequiresXml && f.Views.Count > 0)
+                           .OrderBy(f => f.TypeName, StringComparer.Ordinal)
                            .Select(f => f.ToExtendedTypeDefinition())
                            .ToList();
+
+        /// <summary>True when some formatting can only be loaded from format.ps1xml.</summary>
+        public bool RequiresFormatXml => _formats.Values.Any(f => f.RequiresXml);
+
+        /// <summary>
+        /// The format.ps1xml text for the types the engine's object loader can't represent, or null
+        /// when there are none. Pass <paramref name="all"/> to get every type, for example to ship a
+        /// signed format file.
+        /// </summary>
+        public string? ToFormatXml(bool all = false)
+        {
+            var specs = _formats.Values.Where(f => all || f.RequiresXml).OrderBy(f => f.TypeName, StringComparer.Ordinal).ToList();
+            foreach (var spec in specs)
+            {
+                spec.Validate();
+            }
+
+            return specs.Count == 0 ? null : FormatXmlWriter.Write(specs);
+        }
     }
+}
+
+namespace PSCodeFirst
+{
+    /// <summary>A named property set on a type (PropertySet in types.ps1xml).</summary>
+    public sealed record PropertySetSpec(string TypeName, string Name, IReadOnlyList<string> Properties);
 }

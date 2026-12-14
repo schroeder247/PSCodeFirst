@@ -28,7 +28,7 @@ namespace PSCodeFirst.ManifestGen
                     Console.WriteLine($"PSCodeFirst : warning PSCF001: No [assembly: PSModule(Guid = \"...\")] found, so the manifest uses a GUID derived from the module name ({model.Guid}). Add it explicitly to keep it stable if the module is renamed.");
                 }
 
-                if (model.CmdletsToExport.Count == 0)
+                if (model.CmdletsToExport.Count == 0 && model.FunctionsToExport.Count == 0 && model.NestedModules.Count == 0)
                 {
                     Console.WriteLine($"PSCodeFirst : warning PSCF003: {model.RootModule} has no public [Cmdlet] classes, so the module exports no commands.");
                 }

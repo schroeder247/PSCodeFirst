@@ -34,6 +34,8 @@ namespace PSCodeFirst
                 {
                     data.Add(typeData);
                 }
+
+                ReadCodeMembers(type, data);
             }
 
             return data;
@@ -48,14 +50,20 @@ namespace PSCodeFirst
             }
 
             var viewAttributes = type.GetCustomAttributes<PSViewAttribute>(inherit: false).ToList();
-            if (viewAttributes.Count == 0)
+            var expansion = type.GetCustomAttribute<PSEnumerableExpansionAttribute>(inherit: false);
+            if (viewAttributes.Count == 0 && expansion is null)
             {
                 return null;
             }
 
             var members = GetDisplayMembers(type);
             var defaultDisplay = type.GetCustomAttribute<PSDefaultDisplayPropertyAttribute>(inherit: false);
-            var spec = new TypeFormatSpec(PowerShellTypeName(type));
+            var spec = new TypeFormatSpec(PowerShellTypeName(type)) { EnumerableExpansion = expansion?.Expand };
+            var alsoAppliesTo = type.GetCustomAttribute<PSViewAlsoAppliesToAttribute>(inherit: false);
+            if (alsoAppliesTo is not null)
+            {
+                spec.AlsoAppliesTo.AddRange(alsoAppliesTo.TypeNames);
+            }
 
             foreach (var attribute in viewAttributes)
             {
@@ -72,6 +80,8 @@ namespace PSCodeFirst
                     IsDefault = attribute.IsDefault,
                     GroupBy = attribute.GroupBy,
                     GroupByLabel = attribute.GroupByLabel,
+                    GroupByScript = attribute.GroupByScript,
+                    OutOfBand = attribute.OutOfBand,
                 };
 
                 if (attribute.GroupBy is not null && !members.Any(m => m.Name.Equals(attribute.GroupBy, StringComparison.OrdinalIgnoreCase)))
@@ -120,6 +130,7 @@ namespace PSCodeFirst
                 spec.Views.Add(view);
             }
 
+            spec.Validate();
             return spec;
         }
 
@@ -158,7 +169,81 @@ namespace PSCodeFirst
                 }
             }
 
+            var keys = type.GetCustomAttribute<PSDefaultKeyPropertyAttribute>(inherit: false);
+            if (keys is not null)
+            {
+                foreach (var name in keys.Properties.Where(n => !members.Any(m => m.Name.Equals(n, StringComparison.OrdinalIgnoreCase))))
+                {
+                    throw new InvalidOperationException($"{type.FullName}: [PSDefaultKeyProperty] names '{name}', which is not a public property.");
+                }
+
+                typeData ??= new TypeData(PowerShellTypeName(type));
+                typeData.DefaultKeyPropertySet = new PropertySetData(keys.Properties);
+            }
+
+            var converter = type.GetCustomAttribute<PSTypeConverterAttribute>(inherit: false);
+            if (converter is not null)
+            {
+                typeData ??= new TypeData(PowerShellTypeName(type));
+                typeData.TypeConverter = converter.ConverterType;
+            }
+
             return typeData;
+        }
+
+        /// <summary>
+        /// Reads [PSCodeProperty] and [PSCodeMethod] on public static methods of a type and adds the
+        /// members to the type data of their target types.
+        /// </summary>
+        public static void ReadCodeMembers(Type type, ModuleFormatData data)
+        {
+            if (type is null)
+            {
+                throw new ArgumentNullException(nameof(type));
+            }
+
+            if (data is null)
+            {
+                throw new ArgumentNullException(nameof(data));
+            }
+
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            {
+                foreach (var property in method.GetCustomAttributes<PSCodePropertyAttribute>(inherit: false))
+                {
+                    RequireFirstParameterPSObject(method, "[PSCodeProperty]");
+                    if (method.GetParameters().Length != 1 || method.ReturnType == typeof(void))
+                    {
+                        throw new InvalidOperationException($"{type.FullName}.{method.Name}: a [PSCodeProperty] getter must take one PSObject and return a value.");
+                    }
+
+                    MethodInfo? setter = null;
+                    if (property.SetterMethod is not null)
+                    {
+                        setter = type.GetMethod(property.SetterMethod, BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(PSObject), typeof(object) }, null)
+                            ?? throw new InvalidOperationException($"{type.FullName}: setter '{property.SetterMethod}' for code property '{property.Name}' must be public static void {property.SetterMethod}(PSObject, object).");
+                    }
+
+                    var typeData = data.TypeDataFor(PowerShellTypeName(property.TargetType));
+                    typeData.Members[property.Name] = new CodePropertyData(property.Name, method, setter) { IsHidden = property.IsHidden };
+                }
+
+                foreach (var codeMethod in method.GetCustomAttributes<PSCodeMethodAttribute>(inherit: false))
+                {
+                    RequireFirstParameterPSObject(method, "[PSCodeMethod]");
+                    var typeData = data.TypeDataFor(PowerShellTypeName(codeMethod.TargetType));
+                    typeData.Members[codeMethod.Name] = new CodeMethodData(codeMethod.Name, method);
+                }
+            }
+        }
+
+        private static void RequireFirstParameterPSObject(MethodInfo method, string what)
+        {
+            var parameters = method.GetParameters();
+            if (parameters.Length == 0 || parameters[0].ParameterType != typeof(PSObject))
+            {
+                throw new InvalidOperationException($"{method.DeclaringType?.FullName}.{method.Name}: {what} methods must take a PSObject as their first parameter.");
+            }
         }
 
         /// <summary>The name PowerShell uses to match format data to a .NET type.</summary>
@@ -185,7 +270,7 @@ namespace PSCodeFirst
                         continue;
                     }
 
-                    candidates.Add((attribute.Order, i, ToColumn(members[i].Name, attribute)));
+                    candidates.Add((attribute.Order, i, ToColumn(type, members[i].Name, attribute)));
                 }
             }
             else if (defaultDisplay is not null && defaultDisplay.Properties.Length > 0)
@@ -210,13 +295,32 @@ namespace PSCodeFirst
             return candidates.OrderBy(c => c.Order).ThenBy(c => c.Index).Select(c => c.Column).ToList();
         }
 
-        private static ColumnSpec ToColumn(string memberName, PSColumnAttribute attribute)
+        private static ColumnSpec ToColumn(Type type, string memberName, PSColumnAttribute attribute)
         {
-            var column = attribute.Expression is null
-                ? ColumnSpec.ForProperty(memberName, attribute.Label)
-                : ColumnSpec.ForScript(attribute.Label ?? memberName, attribute.Expression);
+            var label = attribute.Label;
+            if (attribute.LabelResourceType is not null)
+            {
+                if (label is null)
+                {
+                    throw new InvalidOperationException($"{type.FullName}.{memberName}: LabelResourceType needs Label set to the name of a resource string.");
+                }
 
-            return column.With(attribute.Width, attribute.Alignment, attribute.Format);
+                var resource = attribute.LabelResourceType.GetProperty(label, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                if (resource is null || resource.PropertyType != typeof(string))
+                {
+                    throw new InvalidOperationException($"{type.FullName}.{memberName}: {attribute.LabelResourceType.FullName} has no static string property '{label}'.");
+                }
+
+                // Resolved for the current UI culture when the module is imported, which is when
+                // format.ps1xml resources are resolved too.
+                label = (string?)resource.GetValue(null) ?? label;
+            }
+
+            var column = attribute.Expression is null
+                ? ColumnSpec.ForProperty(memberName, label)
+                : ColumnSpec.ForScript(label ?? memberName, attribute.Expression);
+
+            return column.With(attribute.Width, attribute.Alignment, attribute.Format, attribute.Condition);
         }
 
         /// <summary>
