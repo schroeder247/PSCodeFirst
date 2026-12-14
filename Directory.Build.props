@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Authors>schroeder247</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- PowerShell 7.4 (LTS) is the lowest supported host: it runs on .NET 8. -->
+    <PSCodeFirstSmaVersion>7.4.6</PSCodeFirstSmaVersion>
+  </PropertyGroup>
+</Project>

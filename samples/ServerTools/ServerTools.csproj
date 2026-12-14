@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <Version>1.2.0-preview.1</Version>
+    <!-- Copy PSCodeFirst.dll next to the module so the module folder is self-contained. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- In-repo wiring. A real module just adds <PackageReference Include="PSCodeFirst" />. -->
+    <PSCodeFirstManifestGenPath>$(MSBuildThisFileDirectory)..\..\src\PSCodeFirst.ManifestGen\bin\$(Configuration)\net8.0\PSCodeFirst.ManifestGen.dll</PSCodeFirstManifestGenPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Management.Automation" Version="$(PSCodeFirstSmaVersion)" PrivateAssets="all" IncludeAssets="compile" />
+    <ProjectReference Include="..\..\src\PSCodeFirst\PSCodeFirst.csproj" />
+    <ProjectReference Include="..\..\src\PSCodeFirst.ManifestGen\PSCodeFirst.ManifestGen.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Import Project="..\..\src\PSCodeFirst\build\PSCodeFirst.targets" />
+</Project>

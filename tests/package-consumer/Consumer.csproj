@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Proves the NuGet package works on its own: a module that only adds a PackageReference. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Consumer</AssemblyName>
+    <Version>2.0.1</Version>
+    <IsPackable>false</IsPackable>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/packages</RestorePackagesPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PSCodeFirst" Version="$(PSCodeFirstPackageVersion)" />
+    <PackageReference Include="System.Management.Automation" Version="7.4.6" PrivateAssets="all" IncludeAssets="compile" />
+  </ItemGroup>
+</Project>
