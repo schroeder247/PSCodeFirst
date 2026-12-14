@@ -1,4 +1,4 @@
-# Copyright (c) Thomas. Licensed under the MIT License.
+# Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
 #
 # End-to-end tests in a real pwsh process: the sample module is installed into a temporary
 # PSModulePath folder exactly as a user would get it (DLLs plus the generated .psd1).

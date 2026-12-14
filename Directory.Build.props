@@ -5,7 +5,11 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Version>0.1.0</Version>
-    <Authors>Thomas</Authors>
+    <Authors>Thomas (schroeder247) and PSCodeFirst contributors</Authors>
+    <Copyright>Copyright (c) 2026 Thomas (schroeder247) and PSCodeFirst contributors</Copyright>
+    <PackageProjectUrl>https://github.com/schroeder247/PSCodeFirst</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/schroeder247/PSCodeFirst</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <!-- PowerShell 7.4 (LTS) is the lowest supported host: it runs on .NET 8. -->
     <PSCodeFirstSmaVersion>7.4.6</PSCodeFirstSmaVersion>
