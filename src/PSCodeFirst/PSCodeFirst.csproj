@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>PSCodeFirst</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageId>PSCodeFirst</PackageId>
+    <Description>Write PowerShell module views, type extensions and manifests in C#: attributes and a fluent builder instead of format.ps1xml, types.ps1xml and hand-written .psd1 files.</Description>
+    <PackageTags>PowerShell;module;format;ps1xml;psd1;binary-module</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compile against PowerShell 7.4; the module's host supplies the real engine at runtime. -->
+    <PackageReference Include="System.Management.Automation" Version="$(PSCodeFirstSmaVersion)" PrivateAssets="all" IncludeAssets="compile" />
+  </ItemGroup>
+
+  <!-- Package layout: the runtime library, the MSBuild targets, and the manifest generator tool. -->
+  <ItemGroup>
+    <None Include="build\PSCodeFirst.targets" Pack="true" PackagePath="build\PSCodeFirst.targets" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <Target Name="PackManifestGen" BeforeTargets="GenerateNuspec">
+    <MSBuild Projects="..\PSCodeFirst.ManifestGen\PSCodeFirst.ManifestGen.csproj" Targets="Publish" Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)\obj\manifestgen\" />
+    <ItemGroup>
+      <_PackageFiles Include="$(MSBuildProjectDirectory)\obj\manifestgen\*" PackagePath="tools/manifestgen" />
+    </ItemGroup>
+  </Target>
+</Project>

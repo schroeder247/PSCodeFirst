@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    PSCodeFirst.Build: generates <AssemblyName>.psd1 next to the module DLL after every build and
+    publish, from [assembly: PSModule] and the [Cmdlet] classes. Set PSCodeFirstGenerateManifest
+    to false to turn it off.
+  -->
+  <PropertyGroup>
+    <PSCodeFirstGenerateManifest Condition="'$(PSCodeFirstGenerateManifest)' == ''">true</PSCodeFirstGenerateManifest>
+    <PSCodeFirstManifestGenPath Condition="'$(PSCodeFirstManifestGenPath)' == ''">$(MSBuildThisFileDirectory)..\tools\manifestgen\PSCodeFirst.ManifestGen.dll</PSCodeFirstManifestGenPath>
+    <PSCodeFirstDotnet Condition="'$(PSCodeFirstDotnet)' == '' and '$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</PSCodeFirstDotnet>
+    <PSCodeFirstDotnet Condition="'$(PSCodeFirstDotnet)' == ''">dotnet</PSCodeFirstDotnet>
+  </PropertyGroup>
+
+  <Target Name="PSCodeFirstGenerateManifest" AfterTargets="Build" Condition="'$(PSCodeFirstGenerateManifest)' == 'true'">
+    <WriteLinesToFile File="$(IntermediateOutputPath)pscodefirst.references" Lines="@(ReferencePath)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="&quot;$(PSCodeFirstDotnet)&quot; &quot;$(PSCodeFirstManifestGenPath)&quot; --assembly &quot;$(TargetPath)&quot; --references &quot;$(IntermediateOutputPath)pscodefirst.references&quot; --output &quot;$(TargetDir)$(TargetName).psd1&quot;" />
+    <ItemGroup>
+      <FileWrites Include="$(TargetDir)$(TargetName).psd1" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PSCodeFirstCopyManifestOnPublish" AfterTargets="Publish" Condition="'$(PSCodeFirstGenerateManifest)' == 'true'">
+    <Copy SourceFiles="$(TargetDir)$(TargetName).psd1" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
