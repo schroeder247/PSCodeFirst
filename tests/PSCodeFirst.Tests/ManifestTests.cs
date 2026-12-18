@@ -1,4 +1,4 @@
-// Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 using System;
 using System.Collections;
@@ -28,7 +28,7 @@ namespace PSCodeFirst.Tests
             Assert.Equal("preview1", model.Prerelease);
             Assert.Equal("3f0b8f4e-6a52-4d8b-9a61-0c2f6c1d7e11", model.Guid);
             Assert.False(model.GuidWasGenerated);
-            Assert.Equal("Thomas", model.Author);
+            Assert.Equal("schroeder247", model.Author);
             Assert.Equal(new[] { "Get-ServerDisk", "Get-ServerInfo", "Test-ServerPing" }, model.CmdletsToExport);
             Assert.Equal(new[] { "gsi", "tsp" }, model.AliasesToExport);
             Assert.Equal(new[] { "PSCodeFirst", "Sample" }, model.Tags);
@@ -63,10 +63,10 @@ namespace PSCodeFirst.Tests
             Assert.Equal("'it''s'", ManifestWriter.Quote("it's"));
             Assert.Equal("'a’’b'", ManifestWriter.Quote("a’b"));
 
-            var model = new ManifestModel { RootModule = "X.dll", Guid = Guid.Empty.ToString(), Description = "Thomas's 'quoted' module" };
+            var model = new ManifestModel { RootModule = "X.dll", Guid = Guid.Empty.ToString(), Description = "O'Brien's 'quoted' module" };
             using var ps = PowerShell.Create();
             var parsed = (Hashtable)ps.AddScript(ManifestWriter.Write(model)).Invoke()[0].BaseObject;
-            Assert.Equal("Thomas's 'quoted' module", parsed["Description"]);
+            Assert.Equal("O'Brien's 'quoted' module", parsed["Description"]);
         }
 
         [Fact]

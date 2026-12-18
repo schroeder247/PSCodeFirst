@@ -1,4 +1,4 @@
-// Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 // A script + binary module that uses every module manifest key, declared in C#. The manifest is
 // compared key by key with one New-ModuleManifest writes from the same values (tests/pester).

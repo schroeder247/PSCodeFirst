@@ -25,7 +25,7 @@ pwsh ./build.ps1 -SkipPester
 - Write titles in the imperative mood: "Add wide view grouping", not "Added ...".
 - New source files start with the project's copyright header:
   ```csharp
-  // Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+  // Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
   ```
 - Public API changes need XML doc comments and a README update.
 - PSCodeFirst relies on an undocumented-but-public engine path (see the README's "How it works").

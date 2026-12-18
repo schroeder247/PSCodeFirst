@@ -1,4 +1,4 @@
-// Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 // Every types.ps1xml feature, declared in C#: NoteProperty, AliasProperty, ScriptProperty (get and
 // set), CodeProperty (get and set), ScriptMethod, CodeMethod, PropertySet, MemberSet, hidden

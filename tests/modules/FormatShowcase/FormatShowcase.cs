@@ -1,4 +1,4 @@
-// Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 // Every format.ps1xml feature, declared in C#: table, list, wide and custom views; grouping by
 // property and by script, with a custom group header; out-of-band views; views shared by several

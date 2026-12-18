@@ -8,7 +8,7 @@ Write a PowerShell binary module's views, type extensions and manifest in C#. Th
 > licensed, and it is experimental: version 0.x, so the API may change.
 
 ```csharp
-[assembly: PSModule(Guid = "3f0b8f4e-6a52-4d8b-9a61-0c2f6c1d7e11", Author = "Thomas")]
+[assembly: PSModule(Guid = "3f0b8f4e-6a52-4d8b-9a61-0c2f6c1d7e11", Author = "schroeder247")]
 
 [PSTableView(IsDefault = true)]
 [PSTableView("ByRegion", GroupBy = nameof(Region))]

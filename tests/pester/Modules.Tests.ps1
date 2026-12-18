@@ -1,4 +1,4 @@
-# Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+# Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 #
 # Four real modules built with PSCodeFirst (tests/modules), each imported into this pwsh:
 #   MinimalModule  - no [PSModule], no module class, attributes only

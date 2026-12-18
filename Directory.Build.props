@@ -5,8 +5,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Version>0.1.0</Version>
-    <Authors>Thomas (schroeder247) and PSCodeFirst contributors</Authors>
-    <Copyright>Copyright (c) 2026 Thomas (schroeder247) and PSCodeFirst contributors</Copyright>
+    <Authors>schroeder247 and PSCodeFirst contributors</Authors>
+    <Copyright>Copyright (c) 2026 schroeder247 and PSCodeFirst contributors</Copyright>
     <PackageProjectUrl>https://github.com/schroeder247/PSCodeFirst</PackageProjectUrl>
     <RepositoryUrl>https://github.com/schroeder247/PSCodeFirst</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

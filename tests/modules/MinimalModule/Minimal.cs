@@ -1,4 +1,4 @@
-// Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 // The smallest PSCodeFirst module: no [assembly: PSModule], no PSModuleDefinition, no files to
 // write by hand. The manifest is generated from the assembly and the view loads from attributes

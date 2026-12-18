@@ -1,4 +1,4 @@
-// Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+// Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 
 using System;
 using System.Collections.Generic;
@@ -8,7 +8,7 @@ using PSCodeFirst;
 // Everything the .psd1 needs that the compiler can't infer. Cmdlets and aliases are read from the code.
 [assembly: PSModule(
     Guid = "3f0b8f4e-6a52-4d8b-9a61-0c2f6c1d7e11",
-    Author = "Thomas",
+    Author = "schroeder247",
     Description = "Sample module for PSCodeFirst: views, type data and manifest all defined in C#.",
     Tags = new[] { "PSCodeFirst", "Sample" },
     ProjectUri = "https://example.invalid/ServerTools")]

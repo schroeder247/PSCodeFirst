@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# Copyright (c) Thomas (schroeder247) and PSCodeFirst contributors. Licensed under the MIT License.
+# Copyright (c) schroeder247 and PSCodeFirst contributors. Licensed under the MIT License.
 #
 # Builds, tests and packs PSCodeFirst. Needs the .NET 8 SDK (or later) and PowerShell 7.4+.
 #   ./build.ps1                 # everything
